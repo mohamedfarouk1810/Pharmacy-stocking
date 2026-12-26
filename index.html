@@ -294,7 +294,7 @@
     const STORAGE_LOG = "baklawy_stocktake_log_v3";
 
     function cleanCode(val) {
-      return String(val || "").trim().split(".")[0].trim();
+      return String(val || "").trim().split(".")[0].trim().replace(/^0+(?=\d)/, ""); 
     }
 
     let catalog = JSON.parse(localStorage.getItem(STORAGE_CATALOG) || "null") || DEFAULT_CATALOG;
