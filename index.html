@@ -290,8 +290,8 @@
       {"code":"172","item":"CONTRAPLAN2 0.75 MG 2 CAP","barcode":"","system_qty":null,"unit_factor":1}
     ];
 
-    const STORAGE_CATALOG = "baklawy_stocktake_catalog_v2";
-    const STORAGE_LOG = "baklawy_stocktake_log_v2";
+    const STORAGE_CATALOG = "baklawy_stocktake_catalog_v3";
+    const STORAGE_LOG = "baklawy_stocktake_log_v3";
 
     function cleanCode(val) {
       return String(val || "").trim().split(".")[0].trim();
@@ -410,16 +410,14 @@
 
     document.getElementById("btnFind").addEventListener("click", () => {
       const q = document.getElementById("codeInput").value;
-      const clean = cleanCode(q.includes(" - ") ? q : q);
-      selectItem(findItem(q), clean);
+      selectItem(findItem(q), cleanCode(q));
     });
 
     document.getElementById("codeInput").addEventListener("keydown", e => {
       if (e.key === "Enter") {
         e.preventDefault();
         const q = document.getElementById("codeInput").value;
-        const clean = cleanCode(q.includes(" - ") ? q : q);
-        selectItem(findItem(q), clean);
+        selectItem(findItem(q), cleanCode(q));
       }
     });
 
@@ -456,33 +454,42 @@
       document.getElementById("codeInput").focus();
     });
 
-    document.getElementById("btnScan").addEventListener("click", async () => {
-      const reader = document.getElementById("reader");
-      reader.style.display = "block";
-      document.getElementById("btnScan").style.display = "none";
-      document.getElementById("btnStopScan").style.display = "inline-block";
-      html5QrCode = new Html5Qrcode("reader");
-      await html5QrCode.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 140 } },
-        (decodedText) => {
-          const clean = cleanCode(decodedText);
-          document.getElementById("codeInput").value = clean;
-          selectItem(findItem(clean), clean);
-        }
-      );
-    });
-
-    document.getElementById("btnStopScan").addEventListener("click", async () => {
+    async function resetScannerUI() {
       if (html5QrCode) {
-        await html5QrCode.stop();
-        html5QrCode.clear();
+        try { await html5QrCode.stop(); } catch (_) {}
+        try { html5QrCode.clear(); } catch (_) {}
         html5QrCode = null;
       }
       document.getElementById("reader").style.display = "none";
       document.getElementById("btnScan").style.display = "inline-block";
       document.getElementById("btnStopScan").style.display = "none";
+    }
+
+    document.getElementById("btnScan").addEventListener("click", async () => {
+      const reader = document.getElementById("reader");
+      const btnScan = document.getElementById("btnScan");
+      const btnStop = document.getElementById("btnStopScan");
+      reader.style.display = "block";
+      btnScan.style.display = "none";
+      btnStop.style.display = "inline-block";
+      try {
+        html5QrCode = new Html5Qrcode("reader");
+        await html5QrCode.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 250, height: 140 } },
+          (decodedText) => {
+            const clean = cleanCode(decodedText);
+            document.getElementById("codeInput").value = clean;
+            selectItem(findItem(clean), clean);
+          }
+        );
+      } catch (err) {
+        await resetScannerUI();
+        alert("تعذر تشغيل الكاميرا: " + (err && err.message ? err.message : "تحقق من صلاحية الكاميرا وإغلاق أي نوافذ عائمة"));
+      }
     });
+
+    document.getElementById("btnStopScan").addEventListener("click", resetScannerUI);
 
     document.getElementById("excelFile").addEventListener("change", async (e) => {
       const file = e.target.files[0];
