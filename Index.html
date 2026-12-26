@@ -1,1 +1,397 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>جرد الأصناف بالباركود - صيدليات البقلاوي</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b91c1c;
+      --warn-bg: #fee2e2;
+      --plus: #1d4ed8;
+      --plus-bg: #dbeafe;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 12px; }
+    .app { max-width: 720px; margin: 0 auto; }
+    .header { background: linear-gradient(135deg, var(--primary), var(--primary-dark)); color: #fff; padding: 16px; border-radius: 14px; margin-bottom: 12px; }
+    .header h1 { margin: 0 0 4px; font-size: 1.2rem; }
+    .header p { margin: 0; font-size: 0.85rem; opacity: 0.92; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 140px; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    input, select, button { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); font-size: 0.95rem; }
+    button { cursor: pointer; font-weight: 700; border: none; background: var(--primary); color: #fff; }
+    button.secondary { background: #e2e8f0; color: var(--text); }
+    button.danger { background: #dc2626; color: #fff; }
+    button.outline { background: #fff; color: var(--primary); border: 1.5px solid var(--primary); }
+    #reader { width: 100%; border-radius: 12px; overflow: hidden; margin-top: 10px; display: none; }
+    .item-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-top: 10px; }
+    .item-title { font-size: 1.05rem; font-weight: 800; color: var(--primary-dark); }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; margin-top: 6px; }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); }
+    .badge-short { background: var(--warn-bg); color: var(--warn); }
+    .badge-over { background: var(--plus-bg); color: var(--plus); }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+    .stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .stat strong { display: block; font-size: 1.15rem; }
+    .stat span { font-size: 0.78rem; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px 6px; text-align: right; }
+    th { background: #f1f5f9; position: sticky; top: 0; }
+    .table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+    .hint { font-size: 0.8rem; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>📱 جرد الأصناف بالباركود</h1>
+      <p>محمّل عليه <span id="catalogCount">0</span> صنف من ملف اصناف.xlsx — يعمل على الموبايل بدون سيرفر</p>
+    </div>
 
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><strong id="stCount">0</strong><span>أصناف مجرودة</span></div>
+        <div class="stat"><strong id="stShort" style="color:var(--warn)">0</strong><span>أصناف بعجز</span></div>
+        <div class="stat"><strong id="stOver" style="color:var(--plus)">0</strong><span>أصناف بزيادة</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <button type="button" id="btnScan">📷 تشغيل كاميرا الباركود</button>
+        <button type="button" class="secondary" id="btnStopScan" style="display:none;">⏹ إيقاف الكاميرا</button>
+      </div>
+      <div id="reader"></div>
+
+      <div class="row" style="margin-top:10px;">
+        <div>
+          <label>كود الصنف أو الباركود أو اسم الصنف</label>
+          <input type="text" id="codeInput" list="itemsList" placeholder="مثال: 139 أو ابحث بالاسم..." autocomplete="off" />
+          <datalist id="itemsList"></datalist>
+        </div>
+        <div style="flex:0 0 110px;">
+          <label>&nbsp;</label>
+          <button type="button" class="outline" id="btnFind">بحث</button>
+        </div>
+      </div>
+
+      <div id="itemBox" class="item-box" style="display:none;">
+        <div class="item-title" id="curName">—</div>
+        <div class="hint" id="curMeta">الكود: — | باركود مرتبط: —</div>
+
+        <div class="row" style="margin-top:10px;">
+          <div>
+            <label>الكمية المجرودة</label>
+            <input type="number" id="qtyInput" step="any" min="0" placeholder="0" />
+          </div>
+          <div>
+            <label>الوحدة</label>
+            <select id="unitSelect">
+              <option value="علبة">علبة</option>
+              <option value="شريط">شريط</option>
+              <option value="قطعة">قطعة</option>
+              <option value="كرتونة">كرتونة</option>
+              <option value="زجاجة">زجاجة</option>
+              <option value="أمبول">أمبول</option>
+            </select>
+          </div>
+          <div>
+            <label>معامل التحويل للوحدة الأساسية</label>
+            <input type="number" id="factorInput" step="any" min="0.01" value="1" />
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:8px;">
+          <div>
+            <label>رصيد السيستم (اختياري إذا لم يكن في الإكسيل)</label>
+            <input type="number" id="sysQtyInput" step="any" placeholder="غير متوفر في الملف" />
+          </div>
+          <div>
+            <label>ربط باركود جديد بهذا الصنف (اختياري)</label>
+            <input type="text" id="linkBarcodeInput" placeholder="امسح أو اكتب باركود العلبة" />
+          </div>
+        </div>
+
+        <div id="diffPreview" class="badge badge-ok" style="display:none;"></div>
+
+        <div class="row" style="margin-top:10px;">
+          <button type="button" id="btnSaveCount">💾 حفظ الجرد وحساب العجز/الزيادة</button>
+        </div>
+      </div>
+      <div class="hint">ملاحظة: يمكنك رفع ملف Excel/CSV محدث بالأسفل لتحديث الأصناف وأرصدة السيستم والباركود.</div>
+    </div>
+
+    <div class="card">
+      <label>تحديث الأصناف / أرصدة السيستم من ملف Excel أو CSV</label>
+      <input type="file" id="excelFile" accept=".xlsx,.xls,.csv" />
+      <div class="hint">الأعمدة المدعومة: <code>code</code> (أو كود)، <code>item</code> (أو الصنف)، <code>barcode</code>، <code>system_qty</code> (رصيد السيستم)، <code>unit_factor</code>.</div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:8px;">
+        <button type="button" class="outline" id="btnExportCsv">⬇️ تصدير تقرير الجرد (Excel/CSV)</button>
+        <button type="button" class="danger" id="btnClearLog">🗑 مسح سجل الجرد</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الكود</th>
+              <th>الصنف</th>
+              <th>الوحدة</th>
+              <th>المجرود</th>
+              <th>السيستم</th>
+              <th>الفرق</th>
+              <th>الحالة</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_CATALOG = [{"code":"3","item":"قياس ضغط","barcode":"","system_qty":null,"unit_factor":1},{"code":"4","item":"IN BODY دمياط","barcode":"","system_qty":null,"unit_factor":1},{"code":"5","item":"توصيل تعاقد","barcode":"","system_qty":null,"unit_factor":1},{"code":"6","item":"باقى عملاء","barcode":"","system_qty":null,"unit_factor":1},{"code":"7","item":"INSTA PAY","barcode":"","system_qty":null,"unit_factor":1},{"code":"8","item":"CALDENOR. 7.5CM X 5M بلاستر حرير","barcode":"","system_qty":null,"unit_factor":1},{"code":"9","item":"CALDENOR. 1.5CM X 5M بلاستر","barcode":"","system_qty":null,"unit_factor":1},{"code":"10","item":"ALPHAPLAST. بلاستر DY5+7.5CM","barcode":"","system_qty":null,"unit_factor":1},{"code":"11","item":"قياس سكر","barcode":"","system_qty":null,"unit_factor":1},{"code":"12","item":"PLASTODERM. 7.5CM * 5M بلاستر","barcode":"","system_qty":null,"unit_factor":1},{"code":"13","item":"خدمة توصيل","barcode":"","system_qty":null,"unit_factor":1},{"code":"14","item":"PLASTODERM. 10CM * 5M بلاستر","barcode":"","system_qty":null,"unit_factor":1},{"code":"15","item":"PLASTODERM بلاستر ديرم - 7.5 سم 5 متر","barcode":"","system_qty":null,"unit_factor":1},{"code":"16","item":"PLASTODERM. 2.5CM * 5M بلاستر","barcode":"","system_qty":null,"unit_factor":1},{"code":"17","item":"PLASTOD بلاستر - 5 سم 5 متر","barcode":"","system_qty":null,"unit_factor":1},{"code":"18","item":"CANSTEN SOLUTION 20 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"20","item":"MINOPHYLLINE - ADULT- 350 MG 5 SUPP","barcode":"","system_qty":null,"unit_factor":1},{"code":"22","item":"VEGASKINE - INF - 5 SUPP","barcode":"","system_qty":null,"unit_factor":1},{"code":"23","item":"VEGASKINE COMP ADULT 5 SUPP","barcode":"","system_qty":null,"unit_factor":1},{"code":"24","item":"PROFENID 100 MG 6 SUPP","barcode":"","system_qty":null,"unit_factor":1},{"code":"25","item":"PARALEX 160 MG 6 SUPP","barcode":"","system_qty":null,"unit_factor":1},{"code":"26","item":"CANSTEN 1000 MG VAG 6 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"27","item":"CANSTEN -1 0.5 MG VAG 1 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"30","item":"ANTIVER 100 MG 120 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"31","item":"ASKINE 200 TAB 10TAB X 20 STRIPS","barcode":"","system_qty":null,"unit_factor":1},{"code":"32","item":"COMITAL - L - 100 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"33","item":"FEMOSTON 1-10 MG 28 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"34","item":"SALBOVENT 2 MG 30 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"35","item":"BABYJOY 2 SMALL (3.5 - 7 KG) 62 PCS","barcode":"","system_qty":null,"unit_factor":1},{"code":"37","item":"TAVONIZA 10 MG 20 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"38","item":"WELLINTA SR 150 MG 30 TAB برطمان","barcode":"","system_qty":null,"unit_factor":1},{"code":"39","item":"BILTRICIDE 600 MG 4 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"40","item":"CLOSTILBEGYT 50 MG 10 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"42","item":"SALBOVENT FORTE 4 MG 20 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"43","item":"ADALAT LA 30 MG 30 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"46","item":"NASSAR 12 STRIP X 8 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"49","item":"OBLONG ANALGEX 10 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"51","item":"FLAGYL 250 MG 10 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"52","item":"BI - PROFENID 150 MG 20 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"53","item":"FLAGENTYL 500 MG 4 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"54","item":"FLAGYL 500 MG 20 TAB س.ق","barcode":"","system_qty":null,"unit_factor":1},{"code":"56","item":"ROVAMYCIN 1.500000 I U 16 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"57","item":"ROVAMYCIN 3000000 I U 10 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"58","item":"SOMINAL 60 MG 10 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"60","item":"COMPOUND LAXATIVE 10 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"61","item":"DOSPA 40 MG 20 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"62","item":"ALEXOQUINE 250 MG 10 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"64","item":"ALEXOPRINE INF 75 MG 10 TAB X 20 STRIPS","barcode":"","system_qty":null,"unit_factor":1},{"code":"65","item":"ORPHENADRINE PLUS 20 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"66","item":"DECODINE PLUS 10 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"68","item":"TARIVAN 10 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"72","item":"CARDIXIN 0.25 MG 40 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"74","item":"ASKAFINE 20 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"76","item":"ZOLMIGO 2.5 MG 10 ORODISPERSIBLE TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"77","item":"PENTAL - S R - 400 MG 20 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"78","item":"MELBROSIA EXCEUTIVE 15 CAP","barcode":"","system_qty":null,"unit_factor":1},{"code":"80","item":"MELBROSIA - GENSENG 10 CAP","barcode":"","system_qty":null,"unit_factor":1},{"code":"82","item":"CORONIT 40 MG 20 CAP","barcode":"","system_qty":null,"unit_factor":1},{"code":"84","item":"AMPICILLIN 250 MG 12 CAP","barcode":"","system_qty":null,"unit_factor":1},{"code":"85","item":"PROFENID 50 MG 24 CAP","barcode":"","system_qty":null,"unit_factor":1},{"code":"86","item":"PROFENID 100MG/2ML 3 AMP","barcode":"","system_qty":null,"unit_factor":1},{"code":"87","item":"POSTINE SYRUP 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"88","item":"NEO-MINOPHYLLINE SYRUP 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"90","item":"COLIFLY SYRUP 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"91","item":"SOMINALETTA ELIXIR SYRUP 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"92","item":"VEGASKINE SYRUP 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"93","item":"BENALEX SYRUP 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"94","item":"SALBOVENT 2 MG/5 MG SYRUP 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"95","item":"FLAGYL 125 MG / 5 ML SYRUP 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"97","item":"PHENERGAN EXPECTORANT SYRUP 120ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"99","item":"CODAPHEN * D SYRUP 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"100","item":"OTOPHENICOL 5% EAR . DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"101","item":"DEXONIUM 0.1 EYE DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"102","item":"MEPECAINE 50 CARPULES","barcode":"","system_qty":null,"unit_factor":1},{"code":"103","item":"ORAVEN MOUTH WASH 200 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"104","item":"OPLEX -N PLUS INF 10 SUPP س.ق","barcode":"","system_qty":null,"unit_factor":1},{"code":"106","item":"TOBRALEX 0.3 EYE DROPS 5 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"107","item":"OCCUCARPINE 4 EYE DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"108","item":"MYDRAPID 1 % E-DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"109","item":"NAZINE E. DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"110","item":"DRYOLIEF 5% EYE DROPS 0.2 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"111","item":"OCUSUL 10% E-DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"112","item":"OCUSUL 30% E . DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"113","item":"OCUMETHYL E . DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"114","item":"OCUCARPINE 1% EYE DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"115","item":"OCCUCARPINE 2% E . DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"116","item":"OCUCARPINE 2% EYE DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"117","item":"OCUPHENICOL 0.5% E . DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"118","item":"MYDRAPIDE 0.5% E . DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"119","item":"BOXINATE 0.4 % E . DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"120","item":"OCCUZOLINE 0.05% E . DROPS 10 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"123","item":"THROMBOPHOB - S - *30000* 20 GM GEL","barcode":"","system_qty":null,"unit_factor":1},{"code":"124","item":"EUDYNA 20 GM T . GEL","barcode":"","system_qty":null,"unit_factor":1},{"code":"125","item":"ROMAFEN 1 20 GM T . GEL","barcode":"","system_qty":null,"unit_factor":1},{"code":"126","item":"PROFENID 2.5 30 GM T.GEL","barcode":"","system_qty":null,"unit_factor":1},{"code":"127","item":"LIDOCAINE 2% 20 GM GEL","barcode":"","system_qty":null,"unit_factor":1},{"code":"128","item":"CANESTEN 20 GM CREAM","barcode":"","system_qty":null,"unit_factor":1},{"code":"131","item":"CANESTEN VAGINAL CREAM","barcode":"","system_qty":null,"unit_factor":1},{"code":"132","item":"GENTAMICIN 15 MG CREAM","barcode":"","system_qty":null,"unit_factor":1},{"code":"133","item":"ERGOPRENO D2 600000 I.U 3 AMP","barcode":"","system_qty":null,"unit_factor":1},{"code":"135","item":"MINOPHYLLINE - N MG 5 AMP 5 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"139","item":"GENTAMICIN 80 MG 3 AMP","barcode":"","system_qty":null,"unit_factor":1},{"code":"141","item":"CHLOROQUINE PHOSPHATE 5 AMP 5ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"142","item":"ANTIVER 100 MG SUSP 30 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"143","item":"SUPRISTOL SUSP 60 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"144","item":"SEPTAZOLE SUSP 100 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"146","item":"IBUFEN 100 MG SUSP 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"147","item":"DIAMYCIN 100 GM POWDER","barcode":"","system_qty":null,"unit_factor":1},{"code":"148","item":"SALIVEX - L - PAINT 10 ML س.ج","barcode":"","system_qty":null,"unit_factor":1},{"code":"149","item":"BISOLVON 40 MG ORAL DROPS 40 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"150","item":"EFFORTIL DROPS 15 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"151","item":"SILOMAT 60 MG DROPS 15 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"152","item":"MUCOSOLVAN 15 MG/2 ML DROPS 40 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"157","item":"SEPTOCID T. SOL 120 ML","barcode":"","system_qty":null,"unit_factor":1},{"code":"161","item":"ENTOCID COMP 1.2 GM 15 P.D SACHET","barcode":"","system_qty":null,"unit_factor":1},{"code":"162","item":"REHYDRA - ZINC- 10 SACHET","barcode":"","system_qty":null,"unit_factor":1},{"code":"166","item":"BUSCOPAN - PLUS - 20 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"167","item":"DULCOLAX 5 MG 30 TAB IMP","barcode":"","system_qty":null,"unit_factor":1},{"code":"168","item":"ASMACID 30 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"170","item":"ATARAX 10 MG 20 TAB","barcode":"","system_qty":null,"unit_factor":1},{"code":"172","item":"CONTRAPLAN2 0.75 MG 2 CAP","barcode":"","system_qty":null,"unit_factor":1}];
+    const STORAGE_CATALOG = "baklawy_stocktake_catalog_v1";
+    const STORAGE_LOG = "baklawy_stocktake_log_v1";
+
+    let catalog = JSON.parse(localStorage.getItem(STORAGE_CATALOG) || "null") || DEFAULT_CATALOG;
+    let logs = JSON.parse(localStorage.getItem(STORAGE_LOG) || "[]");
+    let currentItem = null;
+    let html5QrCode = null;
+
+    function saveState() {
+      localStorage.setItem(STORAGE_CATALOG, JSON.stringify(catalog));
+      localStorage.setItem(STORAGE_LOG, JSON.stringify(logs));
+    }
+
+    function refreshDatalist() {
+      const dl = document.getElementById("itemsList");
+      dl.innerHTML = "";
+      catalog.forEach(x => {
+        const opt = document.createElement("option");
+        opt.value = `${x.code} - ${x.item}`;
+        dl.appendChild(opt);
+      });
+      document.getElementById("catalogCount").textContent = catalog.length;
+    }
+
+    function findItem(query) {
+      const q = (query || "").trim().toLowerCase();
+      if (!q) return null;
+      const codePart = q.split(" - ")[0].trim();
+      return (
+        catalog.find(x => String(x.barcode || "").toLowerCase() === q) ||
+        catalog.find(x => String(x.code).toLowerCase() === codePart) ||
+        catalog.find(x => String(x.item).toLowerCase().includes(q)) ||
+        null
+      );
+    }
+
+    function calcDiffBadge() {
+      if (!currentItem) return;
+      const qty = parseFloat(document.getElementById("qtyInput").value || "0");
+      const factor = parseFloat(document.getElementById("factorInput").value || "1") || 1;
+      const totalCounted = qty * factor;
+      const sysValRaw = document.getElementById("sysQtyInput").value;
+      const sysQty = sysValRaw !== "" ? parseFloat(sysValRaw) : (currentItem.system_qty ?? null);
+      const badge = document.getElementById("diffPreview");
+
+      if (sysQty === null || Number.isNaN(sysQty)) {
+        badge.style.display = "inline-block";
+        badge.className = "badge badge-over";
+        badge.textContent = `إجمالي المجرود: ${totalCounted} (أدخل رصيد السيستم لحساب العجز أو الزيادة)`;
+        return { totalCounted, sysQty: null, diff: null, status: "بدون رصيد" };
+      }
+
+      const diff = totalCounted - sysQty;
+      badge.style.display = "inline-block";
+      if (diff < 0) {
+        badge.className = "badge badge-short";
+        badge.textContent = `عجز بمقدار ${Math.abs(diff)} (المجرود: ${totalCounted} / السيستم: ${sysQty})`;
+        return { totalCounted, sysQty, diff, status: "عجز" };
+      } else if (diff > 0) {
+        badge.className = "badge badge-over";
+        badge.textContent = `زيادة بمقدار ${diff} (المجرود: ${totalCounted} / السيستم: ${sysQty})`;
+        return { totalCounted, sysQty, diff, status: "زيادة" };
+      } else {
+        badge.className = "badge badge-ok";
+        badge.textContent = `مطابق تماماً (المجرود: ${totalCounted} / السيستم: ${sysQty})`;
+        return { totalCounted, sysQty, diff: 0, status: "مطابق" };
+      }
+    }
+
+    function selectItem(item, scannedCode = "") {
+      currentItem = item;
+      if (!item) {
+        document.getElementById("itemBox").style.display = "none";
+        alert("الصنف غير موجود في الملف. يمكنك البحث بالاسم أو رفع ملف Excel.");
+        return;
+      }
+      document.getElementById("itemBox").style.display = "block";
+      document.getElementById("curName").textContent = item.item;
+      document.getElementById("curMeta").textContent = `الكود: ${item.code} | باركود مرتبط: ${item.barcode || "غير مربوط"}`;
+      document.getElementById("qtyInput").value = "";
+      document.getElementById("factorInput").value = item.unit_factor || 1;
+      document.getElementById("sysQtyInput").value = item.system_qty ?? "";
+      document.getElementById("linkBarcodeInput").value = scannedCode && scannedCode !== String(item.code) ? scannedCode : (item.barcode || "");
+      calcDiffBadge();
+      document.getElementById("qtyInput").focus();
+    }
+
+    function renderLogs() {
+      const tbody = document.getElementById("logBody");
+      tbody.innerHTML = "";
+      let shortCount = 0, overCount = 0;
+      logs.forEach(r => {
+        if (r.status === "عجز") shortCount++;
+        if (r.status === "زيادة") overCount++;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${r.code}</td>
+          <td>${r.item}</td>
+          <td>${r.unit} (${r.factor})</td>
+          <td>${r.totalCounted}</td>
+          <td>${r.sysQty ?? "—"}</td>
+          <td>${r.diff === null ? "—" : r.diff}</td>
+          <td>${r.status}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      document.getElementById("stCount").textContent = logs.length;
+      document.getElementById("stShort").textContent = shortCount;
+      document.getElementById("stOver").textContent = overCount;
+    }
+
+    document.getElementById("btnFind").addEventListener("click", () => {
+      const q = document.getElementById("codeInput").value;
+      selectItem(findItem(q), q.trim());
+    });
+
+    document.getElementById("codeInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const q = document.getElementById("codeInput").value;
+        selectItem(findItem(q), q.trim());
+      }
+    });
+
+    ["qtyInput", "factorInput", "sysQtyInput"].forEach(id => {
+      document.getElementById(id).addEventListener("input", calcDiffBadge);
+    });
+
+    document.getElementById("btnSaveCount").addEventListener("click", () => {
+      if (!currentItem) return;
+      const unit = document.getElementById("unitSelect").value;
+      const factor = parseFloat(document.getElementById("factorInput").value || "1") || 1;
+      const linkedBarcode = document.getElementById("linkBarcodeInput").value.trim();
+      const sysValRaw = document.getElementById("sysQtyInput").value;
+
+      if (linkedBarcode) currentItem.barcode = linkedBarcode;
+      if (sysValRaw !== "") currentItem.system_qty = parseFloat(sysValRaw);
+      currentItem.unit_factor = factor;
+
+      const calc = calcDiffBadge();
+      logs.unshift({
+        time: new Date().toISOString(),
+        code: currentItem.code,
+        item: currentItem.item,
+        unit,
+        factor,
+        totalCounted: calc.totalCounted,
+        sysQty: calc.sysQty,
+        diff: calc.diff,
+        status: calc.status
+      });
+      saveState();
+      renderLogs();
+      document.getElementById("codeInput").value = "";
+      document.getElementById("codeInput").focus();
+    });
+
+    document.getElementById("btnScan").addEventListener("click", async () => {
+      const reader = document.getElementById("reader");
+      reader.style.display = "block";
+      document.getElementById("btnScan").style.display = "none";
+      document.getElementById("btnStopScan").style.display = "inline-block";
+      html5QrCode = new Html5Qrcode("reader");
+      await html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 250, height: 140 } },
+        (decodedText) => {
+          document.getElementById("codeInput").value = decodedText;
+          selectItem(findItem(decodedText), decodedText);
+        }
+      );
+    });
+
+    document.getElementById("btnStopScan").addEventListener("click", async () => {
+      if (html5QrCode) {
+        await html5QrCode.stop();
+        html5QrCode.clear();
+        html5QrCode = null;
+      }
+      document.getElementById("reader").style.display = "none";
+      document.getElementById("btnScan").style.display = "inline-block";
+      document.getElementById("btnStopScan").style.display = "none";
+    });
+
+    document.getElementById("excelFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf);
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+      if (!rows.length) return;
+      catalog = rows.map(r => ({
+        code: String(r.code ?? r["كود"] ?? "").trim(),
+        item: String(r.item ?? r["الصنف"] ?? "").trim(),
+        barcode: String(r.barcode ?? r["باركود"] ?? "").trim(),
+        system_qty: (r.system_qty ?? r["الرصيد"] ?? "") !== "" ? Number(r.system_qty ?? r["الرصيد"]) : null,
+        unit_factor: Number(r.unit_factor ?? r["معامل"] ?? 1) || 1
+      })).filter(x => x.item);
+      saveState();
+      refreshDatalist();
+      alert(`تم تحديث الكتالوج بـ ${catalog.length} صنف.`);
+    });
+
+    document.getElementById("btnExportCsv").addEventListener("click", () => {
+      const headers = ["code", "item", "unit", "factor", "counted_total", "system_qty", "diff", "status", "time"];
+      const csvRows = [headers.join(",")].concat(
+        logs.map(r => headers.map(h => `"${String(r[h] ?? "").replace(/"/g, '""')}"`).join(","))
+      );
+      const blob = new Blob(["\uFEFF" + csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "stocktake_report.csv";
+      a.click();
+    });
+
+    document.getElementById("btnClearLog").addEventListener("click", () => {
+      if (!confirm("مسح سجل الجرد الحالي؟")) return;
+      logs = [];
+      saveState();
+      renderLogs();
+    });
+
+    refreshDatalist();
+    renderLogs();
+  </script>
+</body>
+</html>
